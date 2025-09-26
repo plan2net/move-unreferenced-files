@@ -37,6 +37,9 @@ class FileMoveUnreferencedCommandController extends Command
 
     protected int $mode;
     protected int $sourcePrefixLength;
+    /**
+     * @var array<string, Folder>
+     */
     protected array $folderCache = [];
     protected string $targetFolderIdentifier = '';
     protected OutputInterface $output;
@@ -192,7 +195,7 @@ class FileMoveUnreferencedCommandController extends Command
     }
 
     /**
-     * Clean up corresponding .webp file when moving a file
+     * Clean up corresponding .webp file when moving a file.
      */
     protected function cleanupWebpFile(Folder $sourceFolder, string $originalFileName): void
     {

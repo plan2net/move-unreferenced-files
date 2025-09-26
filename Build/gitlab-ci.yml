@@ -1,0 +1,63 @@
+include:
+  - template: Security/Secret-Detection.gitlab-ci.yml
+
+stages:
+  - install
+  - code-qa
+  - test
+
+default:
+  image: registry.plan2.net/plan2net/bikini-bottom/docker/php7.4-cli:latest-dev
+  interruptible: true
+
+# we need YAML anchors, so we can overwrite the cache policy
+.composer-boilerplate:
+  cache: &composerCache
+    key:
+      files:
+        - composer.json
+    paths:
+      - public/
+      - vendor/
+    policy: pull
+  script:
+    - composer config http-basic.gitlab.plan2.net gitlab-ci-token -- "${CI_JOB_TOKEN}"
+    - test -d vendor || composer install || true
+
+install:composer:
+  stage: install
+  cache:
+    <<: *composerCache
+    policy: push
+  script:
+    - !reference [.composer-boilerplate, script]
+
+.code-qa:composer-without-database:
+  stage: code-qa
+  cache:
+    <<: *composerCache
+  artifacts:
+    reports:
+      junit: junit.xml
+    when:
+      on_failure
+  before_script:
+  - !reference [.composer-boilerplate, script]
+
+code-qa:php:psalm:
+  extends: .code-qa:composer-without-database
+  script:
+    - composer run psalm -- --no-cache --no-progress --output-format=junit > junit.xml
+
+code-qa:php:php-cs-fixer:
+  extends: .code-qa:composer-without-database
+  script:
+    - composer run php-cs-fixer -- --using-cache=no --show-progress=none --format=junit > junit.xml
+
+code-qa:php:php-codesniffer:
+  extends: .code-qa:composer-without-database
+  script:
+    - composer run php-codesniffer -- --report=junit --report-file=junit.xml
+
+secret_detection:
+  needs: [ ]

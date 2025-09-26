@@ -1,0 +1,21 @@
+<?xml version="1.0"?>
+<psalm resolveFromConfigFile="true"
+       errorLevel="4"
+       cacheDirectory="./.psalm.cache"
+       hideExternalErrors="true"
+       phpVersion="8.2">
+    <projectFiles>
+        <directory name="../Classes"/>
+    </projectFiles>
+    <stubs>
+        <file name="./psalmStubs.php" />
+    </stubs>
+    <issueHandlers>
+        <InternalProperty errorLevel="suppress" />
+        <UndefinedClass>
+            <errorLevel type="suppress">
+                <referencedClass name="TYPO3\CMS\Core\Type\ContextualFeedbackSeverity" />
+            </errorLevel>
+        </UndefinedClass>
+    </issueHandlers>
+</psalm>
