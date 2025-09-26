@@ -1,0 +1,10 @@
+services:
+  _defaults:
+    autowire: true
+    autoconfigure: true
+    public: false
+  Plan2net\MoveUnreferencedFiles\Command\FileMoveUnreferencedCommandController:
+    tags:
+      - name: 'console.command'
+        command: 'plan2net:file:moveUnreferenced'
+        schedulable: false
