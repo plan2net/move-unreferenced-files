@@ -13,7 +13,10 @@ use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\Resource\Exception\ExistingTargetFileNameException;
+use TYPO3\CMS\Core\Resource\Exception\ExistingTargetFolderException;
 use TYPO3\CMS\Core\Resource\Exception\IllegalFileExtensionException;
+use TYPO3\CMS\Core\Resource\Exception\InsufficientFolderAccessPermissionsException;
+use TYPO3\CMS\Core\Resource\Exception\InsufficientFolderWritePermissionsException;
 use TYPO3\CMS\Core\Resource\Exception\InsufficientUserPermissionsException;
 use TYPO3\CMS\Core\Resource\Folder;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
@@ -100,10 +103,19 @@ class FileMoveUnreferencedCommandController extends Command
         return $sourceFolder;
     }
 
+    /**
+     * @throws ExistingTargetFolderException
+     * @throws InsufficientFolderAccessPermissionsException
+     * @throws InsufficientFolderWritePermissionsException
+     * @throws Exception
+     */
     protected function process(Folder $sourceFolder): void
     {
         // Skip processing if this folder is the target folder or any of its subdirectories
-        if ($this->targetFolderIdentifier && strpos($sourceFolder->getCombinedIdentifier(), $this->targetFolderIdentifier) === 0) {
+        if ($this->targetFolderIdentifier && str_starts_with(
+            $sourceFolder->getCombinedIdentifier(),
+            $this->targetFolderIdentifier
+        )) {
             return;
         }
 
