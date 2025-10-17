@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Plan2net\MoveUnreferencedFiles\Command;
 
+use Doctrine\DBAL\Exception;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
 use TYPO3\CMS\Core\Resource\Exception\ExistingTargetFileNameException;
@@ -170,6 +172,9 @@ class FileMoveUnreferencedCommandController extends Command
         }
     }
 
+    /**
+     * @throws Exception
+     */
     protected function hasReferences(int $fileUid): bool
     {
         $queryBuilder = GeneralUtility::makeInstance(ConnectionPool::class)
@@ -185,10 +190,10 @@ class FileMoveUnreferencedCommandController extends Command
             ->from('sys_refindex')
             ->where(
                 $queryBuilder->expr()->eq('ref_table', $queryBuilder->createNamedParameter('sys_file')),
-                $queryBuilder->expr()->eq('ref_uid', $queryBuilder->createNamedParameter($fileUid, \PDO::PARAM_INT)),
+                $queryBuilder->expr()->eq('ref_uid', $queryBuilder->createNamedParameter($fileUid, Connection::PARAM_INT)),
                 $queryBuilder->expr()->neq('tablename', $queryBuilder->createNamedParameter('sys_file_metadata'))
             )
-            ->execute()
+            ->executeQuery()
             ->fetchOne();
 
         return $count > 0;
