@@ -7,7 +7,7 @@ stages:
   - test
 
 default:
-  image: registry.plan2.net/plan2net/bikini-bottom/docker/php7.4-cli:latest-dev
+  image: registry.plan2.net/plan2net/bikini-bottom/docker/php8.2-cli:latest-dev
   interruptible: true
 
 # we need YAML anchors, so we can overwrite the cache policy

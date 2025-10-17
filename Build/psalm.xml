@@ -6,10 +6,10 @@
        phpVersion="8.2">
     <projectFiles>
         <directory name="../Classes"/>
+        <ignoreFiles>
+            <directory name="../vendor" allowMissingFiles="true"/>
+        </ignoreFiles>
     </projectFiles>
-    <stubs>
-        <file name="./psalmStubs.php" />
-    </stubs>
     <issueHandlers>
         <InternalProperty errorLevel="suppress" />
         <UndefinedClass>
