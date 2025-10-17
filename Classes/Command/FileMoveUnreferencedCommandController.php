@@ -82,14 +82,14 @@ class FileMoveUnreferencedCommandController extends Command
         try {
             $sourceFolder = $resourceFactory->getFolderObjectFromCombinedIdentifier($source);
         } catch (\Throwable $e) {
-            $this->output->writeln(sprintf('The directory %s does not exist.', $source));
+            $this->output->writeln(sprintf('The source directory "%s" does not exist.', $source));
 
             return null;
         }
         try {
             $targetFolder = $resourceFactory->getFolderObjectFromCombinedIdentifier($target);
         } catch (\Throwable $e) {
-            $this->output->writeln(sprintf('The directory %s does not exist.', $target));
+            $this->output->writeln(sprintf('The target directory "%s" does not exist.', $target));
 
             return null;
         }
