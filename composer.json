@@ -35,6 +35,9 @@
     "ergebnis/composer-normalize": "^2.48"
   },
   "scripts": {
+    "post-update-cmd": [
+      "@composer normalize"
+    ],
     "lint": [
       "@psalm",
       "@php-cs-fixer",
