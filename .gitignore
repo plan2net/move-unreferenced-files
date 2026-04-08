@@ -1,2 +1,11 @@
-/.idea
-/public
+.claude/
+.idea/
+.php-cs-fixer.cache
+.phpstan/
+.phpunit.cache
+.phpunit.result.cache
+.psalm.cache/
+composer.lock
+coverage.xml
+public/
+vendor/

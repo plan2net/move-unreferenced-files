@@ -9,6 +9,7 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
+use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
 use TYPO3\CMS\Core\Database\Query\Restriction\DeletedRestriction;
@@ -24,6 +25,8 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 class FileMoveUnreferencedCommandController extends Command
 {
+    protected const EXTENSION_KEY = 'p2n_move-unreferenced-files';
+
     protected const BLACK_LIST_DIRECTORIES = [
         '_processed_',
         '_temp_',
@@ -47,8 +50,18 @@ class FileMoveUnreferencedCommandController extends Command
      */
     protected array $folderCache = [];
     protected string $targetFolderIdentifier = '';
+    protected string $sourceRootIdentifier = '';
+    /**
+     * @var string[]
+     */
+    protected array $excludePaths = [];
+    protected string $groupHomePathFolder = '';
+    protected int $groupHomePathStorageUid = 0;
+    protected string $userHomePathFolder = '';
+    protected int $userHomePathStorageUid = 0;
     protected OutputInterface $output;
 
+    #[\Override]
     protected function configure(): void
     {
         $this->setDescription('Move unreferenced files')
@@ -64,11 +77,17 @@ class FileMoveUnreferencedCommandController extends Command
             );
     }
 
+    #[\Override]
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
         $this->output = $output;
         $source = $input->getArgument('source');
         $target = $input->getArgument('target');
+
+        $this->loadConfiguration();
+        $this->loadGroupHomePath();
+        $this->loadUserHomePath();
+
         $sourceFolder = $this->init($source, $target);
         if ($sourceFolder) {
             $this->process($sourceFolder);
@@ -96,9 +115,22 @@ class FileMoveUnreferencedCommandController extends Command
 
             return null;
         }
+
+        if ($sourceFolder->getStorage()->getUid() !== $targetFolder->getStorage()->getUid()) {
+            $this->output->writeln(sprintf(
+                'Source (storage %d) and target (storage %d) must be in the same storage.',
+                $sourceFolder->getStorage()->getUid(),
+                $targetFolder->getStorage()->getUid()
+            ));
+
+            return null;
+        }
+
         $this->sourcePrefixLength = strlen($sourceFolder->getIdentifier()) - 1;
+        $this->sourceRootIdentifier = $sourceFolder->getIdentifier();
         $this->folderCache['/'] = $targetFolder;
         $this->targetFolderIdentifier = $targetFolder->getCombinedIdentifier();
+        $this->excludeTargetFolder($targetFolder);
 
         return $sourceFolder;
     }
@@ -122,6 +154,11 @@ class FileMoveUnreferencedCommandController extends Command
         if (in_array($sourceFolder->getName(), self::BLACK_LIST_DIRECTORIES, true)) {
             return;
         }
+
+        if ($this->isExcludedPath($sourceFolder)) {
+            return;
+        }
+
         $subFolderName = substr($sourceFolder->getIdentifier(), $this->sourcePrefixLength);
         if (isset($this->folderCache[$subFolderName])) {
             $targetFolder = $this->folderCache[$subFolderName];
@@ -171,6 +208,7 @@ class FileMoveUnreferencedCommandController extends Command
         if (!$sourceFolder->getSubfolders()
             && !$sourceFolder->getFileCount()
             && !in_array($sourceFolder->getName(), self::DIRECTORIES_NOT_TO_DELETE, true)
+            && !$this->isProtectedBackendHomeFolder($sourceFolder)
         ) {
             try {
                 $sourceFolder->delete(false);
@@ -209,6 +247,146 @@ class FileMoveUnreferencedCommandController extends Command
             ->fetchOne();
 
         return $count > 0;
+    }
+
+    protected function loadConfiguration(): void
+    {
+        try {
+            $config = GeneralUtility::makeInstance(ExtensionConfiguration::class)->get(self::EXTENSION_KEY);
+            $ignoredFoldersString = (string)($config['ignoredFolders'] ?? '');
+            $this->excludePaths = GeneralUtility::trimExplode(',', $ignoredFoldersString, true);
+        } catch (\Throwable $e) {
+            $this->excludePaths = [];
+        }
+    }
+
+    protected function loadGroupHomePath(): void
+    {
+        $groupHomePath = $GLOBALS['TYPO3_CONF_VARS']['BE']['groupHomePath'] ?? '';
+        if ($groupHomePath === '') {
+            return;
+        }
+
+        $parts = GeneralUtility::trimExplode(':', $groupHomePath, true, 2);
+        if (count($parts) !== 2) {
+            return;
+        }
+
+        $this->groupHomePathStorageUid = (int)$parts[0];
+        $this->groupHomePathFolder = '/' . trim($parts[1], '/') . '/';
+    }
+
+    protected function loadUserHomePath(): void
+    {
+        $userHomePath = $GLOBALS['TYPO3_CONF_VARS']['BE']['userHomePath'] ?? '';
+        if ($userHomePath === '') {
+            return;
+        }
+
+        $parts = GeneralUtility::trimExplode(':', $userHomePath, true, 2);
+        if (count($parts) !== 2) {
+            return;
+        }
+
+        $this->userHomePathStorageUid = (int)$parts[0];
+        $this->userHomePathFolder = '/' . trim($parts[1], '/') . '/';
+    }
+
+    protected function excludeTargetFolder(Folder $targetFolder): void
+    {
+        if (!str_starts_with($targetFolder->getIdentifier(), $this->sourceRootIdentifier)) {
+            return;
+        }
+
+        $relativeTargetPath = trim(substr($targetFolder->getIdentifier(), strlen($this->sourceRootIdentifier)), '/');
+        if ($relativeTargetPath === '') {
+            return;
+        }
+
+        $this->excludePaths[] = $relativeTargetPath;
+        $this->excludePaths = array_values(array_unique($this->excludePaths));
+    }
+
+    protected function isExcludedPath(Folder $folder): bool
+    {
+        if ($this->excludePaths === []) {
+            return false;
+        }
+
+        $folderIdentifier = $folder->getIdentifier();
+        $relativePath = substr($folderIdentifier, strlen($this->sourceRootIdentifier));
+        $relativePath = trim($relativePath, '/');
+
+        foreach ($this->excludePaths as $excludePath) {
+            $excludePath = $this->normalizeExcludePath($excludePath);
+            if ($excludePath === '') {
+                continue;
+            }
+
+            if ($relativePath === $excludePath || str_starts_with($relativePath, $excludePath . '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function normalizeExcludePath(string $excludePath): string
+    {
+        $excludePath = trim($excludePath, '/');
+        if (str_starts_with($excludePath, 'public/')) {
+            $excludePath = substr($excludePath, 7);
+        }
+
+        $sourceRootPath = trim($this->sourceRootIdentifier, '/');
+        if ($sourceRootPath !== '' && ($excludePath === $sourceRootPath || str_starts_with($excludePath, $sourceRootPath . '/'))) {
+            $excludePath = ltrim(substr($excludePath, strlen($sourceRootPath)), '/');
+        }
+
+        return $excludePath;
+    }
+
+    protected function isProtectedBackendHomeFolder(Folder $folder): bool
+    {
+        $folderIdentifier = '/' . trim($folder->getIdentifier(), '/') . '/';
+        foreach ($this->getProtectedHomePaths() as $homePath) {
+            if ($folder->getStorage()->getUid() !== $homePath['storageUid']) {
+                continue;
+            }
+
+            if (!str_starts_with($folderIdentifier, $homePath['folder'])) {
+                continue;
+            }
+
+            $relativePath = trim(substr($folderIdentifier, strlen($homePath['folder'])), '/');
+            if ($relativePath !== '' && !str_contains($relativePath, '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @return array<int, array{storageUid:int, folder:string}>
+     */
+    protected function getProtectedHomePaths(): array
+    {
+        $homePaths = [];
+        if ($this->groupHomePathFolder !== '') {
+            $homePaths[] = [
+                'storageUid' => $this->groupHomePathStorageUid,
+                'folder' => $this->groupHomePathFolder,
+            ];
+        }
+        if ($this->userHomePathFolder !== '') {
+            $homePaths[] = [
+                'storageUid' => $this->userHomePathStorageUid,
+                'folder' => $this->userHomePathFolder,
+            ];
+        }
+
+        return $homePaths;
     }
 
     /**

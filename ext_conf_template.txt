@@ -1,0 +1,2 @@
+# cat=basic; type=string; label=Ignored folders: Comma-separated list of folders to ignore during cleanup, e.g. public/fileadmin/keepthis
+ignoredFolders =

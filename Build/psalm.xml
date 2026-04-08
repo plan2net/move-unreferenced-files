@@ -12,10 +12,10 @@
     </projectFiles>
     <issueHandlers>
         <InternalProperty errorLevel="suppress" />
-        <UndefinedClass>
+        <UnusedClass>
             <errorLevel type="suppress">
-                <referencedClass name="TYPO3\CMS\Core\Type\ContextualFeedbackSeverity" />
+                <referencedClass name="Plan2net\MoveUnreferencedFiles\Command\FileMoveUnreferencedCommandController" />
             </errorLevel>
-        </UndefinedClass>
+        </UnusedClass>
     </issueHandlers>
 </psalm>
