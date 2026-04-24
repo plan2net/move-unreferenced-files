@@ -6,9 +6,12 @@ namespace Plan2net\MoveUnreferencedFiles\Command;
 
 use Doctrine\DBAL\Exception;
 use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
+use Symfony\Component\Console\Question\ConfirmationQuestion;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
 use TYPO3\CMS\Core\Database\Connection;
 use TYPO3\CMS\Core\Database\ConnectionPool;
@@ -23,7 +26,7 @@ use TYPO3\CMS\Core\Resource\Folder;
 use TYPO3\CMS\Core\Resource\ResourceFactory;
 use TYPO3\CMS\Core\Utility\GeneralUtility;
 
-class FileMoveUnreferencedCommandController extends Command
+final class FileMoveUnreferencedCommandController extends Command
 {
     protected const EXTENSION_KEY = 'p2n_move-unreferenced-files';
 
@@ -52,7 +55,7 @@ class FileMoveUnreferencedCommandController extends Command
     protected string $targetFolderIdentifier = '';
     protected string $sourceRootIdentifier = '';
     /**
-     * @var string[]
+     * @var array<int, array{storageUid: int, path: string}>
      */
     protected array $excludePaths = [];
     protected string $groupHomePathFolder = '';
@@ -74,6 +77,12 @@ class FileMoveUnreferencedCommandController extends Command
                 'target',
                 InputArgument::REQUIRED,
                 'Target folder of the action'
+            )
+            ->addOption(
+                'refindex-updated',
+                null,
+                InputOption::VALUE_NONE,
+                'Confirm that "vendor/bin/typo3 referenceindex:update" was run before this command'
             );
     }
 
@@ -84,12 +93,25 @@ class FileMoveUnreferencedCommandController extends Command
         $source = $input->getArgument('source');
         $target = $input->getArgument('target');
 
-        $this->loadConfiguration();
+        try {
+            $this->loadConfiguration();
+        } catch (\InvalidArgumentException $e) {
+            $output->writeln('Invalid ignoredFolders configuration: ' . $e->getMessage());
+
+            return Command::FAILURE;
+        }
+
         $this->loadGroupHomePath();
         $this->loadUserHomePath();
 
         $sourceFolder = $this->init($source, $target);
         if ($sourceFolder) {
+            if (!$this->confirmReferenceIndexUpdated($input, $output)) {
+                $output->writeln('Aborted. Run "vendor/bin/typo3 referenceindex:update" first, then rerun this command.');
+
+                return Command::FAILURE;
+            }
+
             $this->process($sourceFolder);
 
             return Command::SUCCESS;
@@ -249,12 +271,37 @@ class FileMoveUnreferencedCommandController extends Command
         return $count > 0;
     }
 
+    protected function confirmReferenceIndexUpdated(InputInterface $input, OutputInterface $output): bool
+    {
+        if ($input->hasOption('refindex-updated') && (bool)$input->getOption('refindex-updated')) {
+            return true;
+        }
+
+        if (!$input->isInteractive()) {
+            return false;
+        }
+
+        $helper = $this->getHelper('question');
+        if (!$helper instanceof QuestionHelper) {
+            return false;
+        }
+
+        $question = new ConfirmationQuestion(
+            'Did you run "vendor/bin/typo3 referenceindex:update" first? Type Y to proceed: ',
+            false
+        );
+
+        return (bool)$helper->ask($input, $output, $question);
+    }
+
     protected function loadConfiguration(): void
     {
         try {
             $config = GeneralUtility::makeInstance(ExtensionConfiguration::class)->get(self::EXTENSION_KEY);
             $ignoredFoldersString = (string)($config['ignoredFolders'] ?? '');
-            $this->excludePaths = GeneralUtility::trimExplode(',', $ignoredFoldersString, true);
+            $this->excludePaths = $this->parseIgnoredFolders($ignoredFoldersString);
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
         } catch (\Throwable $e) {
             $this->excludePaths = [];
         }
@@ -294,17 +341,20 @@ class FileMoveUnreferencedCommandController extends Command
 
     protected function excludeTargetFolder(Folder $targetFolder): void
     {
-        if (!str_starts_with($targetFolder->getIdentifier(), $this->sourceRootIdentifier)) {
+        if (!$this->isIdentifierWithinSourceRoot($targetFolder->getIdentifier())) {
             return;
         }
 
-        $relativeTargetPath = trim(substr($targetFolder->getIdentifier(), strlen($this->sourceRootIdentifier)), '/');
-        if ($relativeTargetPath === '') {
+        $targetPath = $this->normalizeFalIdentifierPath($targetFolder->getIdentifier());
+        if ($targetPath === '') {
             return;
         }
 
-        $this->excludePaths[] = $relativeTargetPath;
-        $this->excludePaths = array_values(array_unique($this->excludePaths));
+        $this->excludePaths[] = [
+            'storageUid' => $targetFolder->getStorage()->getUid(),
+            'path' => $targetPath,
+        ];
+        $this->excludePaths = $this->uniqueExcludePaths($this->excludePaths);
     }
 
     protected function isExcludedPath(Folder $folder): bool
@@ -313,17 +363,15 @@ class FileMoveUnreferencedCommandController extends Command
             return false;
         }
 
-        $folderIdentifier = $folder->getIdentifier();
-        $relativePath = substr($folderIdentifier, strlen($this->sourceRootIdentifier));
-        $relativePath = trim($relativePath, '/');
+        $folderStorageUid = $folder->getStorage()->getUid();
+        $folderPath = $this->normalizeFalIdentifierPath($folder->getIdentifier());
 
         foreach ($this->excludePaths as $excludePath) {
-            $excludePath = $this->normalizeExcludePath($excludePath);
-            if ($excludePath === '') {
+            if ($folderStorageUid !== $excludePath['storageUid']) {
                 continue;
             }
 
-            if ($relativePath === $excludePath || str_starts_with($relativePath, $excludePath . '/')) {
+            if ($folderPath === $excludePath['path'] || str_starts_with($folderPath, $excludePath['path'] . '/')) {
                 return true;
             }
         }
@@ -331,19 +379,75 @@ class FileMoveUnreferencedCommandController extends Command
         return false;
     }
 
-    protected function normalizeExcludePath(string $excludePath): string
+    /**
+     * @return array<int, array{storageUid: int, path: string}>
+     */
+    protected function parseIgnoredFolders(string $ignoredFoldersString): array
     {
-        $excludePath = trim($excludePath, '/');
-        if (str_starts_with($excludePath, 'public/')) {
-            $excludePath = substr($excludePath, 7);
+        $ignoredFolders = [];
+        foreach (GeneralUtility::trimExplode(',', $ignoredFoldersString, true) as $ignoredFolder) {
+            $ignoredFolders[] = $this->parseIgnoredFolder($ignoredFolder);
         }
 
-        $sourceRootPath = trim($this->sourceRootIdentifier, '/');
-        if ($sourceRootPath !== '' && ($excludePath === $sourceRootPath || str_starts_with($excludePath, $sourceRootPath . '/'))) {
-            $excludePath = ltrim(substr($excludePath, strlen($sourceRootPath)), '/');
+        return $this->uniqueExcludePaths($ignoredFolders);
+    }
+
+    /**
+     * @return array{storageUid: int, path: string}
+     */
+    protected function parseIgnoredFolder(string $ignoredFolder): array
+    {
+        $ignoredFolder = trim(str_replace('\\', '/', $ignoredFolder));
+        if (!preg_match('/^([1-9]\d*):(.*)$/', $ignoredFolder, $matches)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Entry "%s" must use FAL notation, e.g. "1:bilderpool" or "1:/bilderpool/".',
+                $ignoredFolder
+            ));
         }
 
-        return $excludePath;
+        $path = $this->normalizeFalIdentifierPath($matches[2]);
+        if ($path === '') {
+            throw new \InvalidArgumentException(sprintf(
+                'Entry "%s" must point to a folder below the storage root.',
+                $ignoredFolder
+            ));
+        }
+
+        return [
+            'storageUid' => (int)$matches[1],
+            'path' => $path,
+        ];
+    }
+
+    protected function normalizeFalIdentifierPath(string $path): string
+    {
+        return trim(str_replace('\\', '/', $path), '/');
+    }
+
+    protected function isIdentifierWithinSourceRoot(string $identifier): bool
+    {
+        $sourceRootIdentifier = '/' . trim($this->sourceRootIdentifier, '/') . '/';
+        if ($sourceRootIdentifier === '//') {
+            $sourceRootIdentifier = '/';
+        }
+        $identifier = '/' . trim($identifier, '/') . '/';
+
+        return $sourceRootIdentifier === '/' || str_starts_with($identifier, $sourceRootIdentifier);
+    }
+
+    /**
+     * @param array<int, array{storageUid: int, path: string}> $excludePaths
+     *
+     * @return array<int, array{storageUid: int, path: string}>
+     */
+    protected function uniqueExcludePaths(array $excludePaths): array
+    {
+        $uniquePaths = [];
+        foreach ($excludePaths as $excludePath) {
+            $uniquePaths[$excludePath['storageUid'] . ':' . $excludePath['path']] = $excludePath;
+        }
+
+        return array_values($uniquePaths);
     }
 
     protected function isProtectedBackendHomeFolder(Folder $folder): bool

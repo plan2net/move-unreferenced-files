@@ -6,6 +6,8 @@
     <arg name="error-severity" value="1"/>
     <arg name="warning-severity" value="1"/>
 
+    <config name="installed_paths" value="../../slevomat/coding-standard"/>
+
     <file>../Classes/</file>
 
     <!-- PSR1 -->

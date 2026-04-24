@@ -163,46 +163,52 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         self::assertTrue($definition->hasArgument('target'));
         self::assertTrue($definition->getArgument('source')->isRequired());
         self::assertTrue($definition->getArgument('target')->isRequired());
+        self::assertTrue($definition->hasOption('refindex-updated'));
     }
 
     // -------------------------------------------------------
-    // normalizeExcludePath()
+    // ignoredFolders parsing
     // -------------------------------------------------------
 
-    public function testNormalizeExcludePathReturnsEmptyForEmptyInput(): void
+    public function testParseIgnoredFoldersParsesFalNotation(): void
     {
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertSame('', $this->callMethod('normalizeExcludePath', ['']));
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'bilderpool'],
+                ['storageUid' => 1, 'path' => 'form_definitions'],
+                ['storageUid' => 2, 'path' => 'some-other-folder'],
+            ],
+            $this->callMethod('parseIgnoredFolders', ['1:bilderpool, 1:/form_definitions/, 2:some-other-folder'])
+        );
     }
 
-    public function testNormalizeExcludePathTrimsSlashes(): void
+    public function testParseIgnoredFoldersDeduplicatesEntries(): void
     {
-        $this->setProperty('sourceRootIdentifier', '/other/');
-        self::assertSame('some/path', $this->callMethod('normalizeExcludePath', ['/some/path/']));
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'bilderpool'],
+            ],
+            $this->callMethod('parseIgnoredFolders', ['1:bilderpool, 1:/bilderpool/'])
+        );
     }
 
-    public function testNormalizeExcludePathStripsPublicPrefix(): void
+    public function testParseIgnoredFoldersRejectsFilesystemPath(): void
     {
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertSame('excluded', $this->callMethod('normalizeExcludePath', ['public/fileadmin/excluded']));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('must use FAL notation');
+        $this->callMethod('parseIgnoredFolders', ['public/fileadmin/bilderpool']);
     }
 
-    public function testNormalizeExcludePathStripsSourceRootPrefix(): void
+    public function testParseIgnoredFoldersRejectsStorageRoot(): void
     {
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertSame('some/path', $this->callMethod('normalizeExcludePath', ['fileadmin/some/path']));
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('below the storage root');
+        $this->callMethod('parseIgnoredFolders', ['1:/']);
     }
 
-    public function testNormalizeExcludePathStripsPublicAndSourceRoot(): void
+    public function testNormalizeFalIdentifierPathTrimsSlashesAndBackslashes(): void
     {
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertSame('some/path', $this->callMethod('normalizeExcludePath', ['public/fileadmin/some/path']));
-    }
-
-    public function testNormalizeExcludePathPreservesUnrelatedPath(): void
-    {
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertSame('other/path', $this->callMethod('normalizeExcludePath', ['other/path']));
+        self::assertSame('some/path', $this->callMethod('normalizeFalIdentifierPath', ['\\some\\path\\']));
     }
 
     // -------------------------------------------------------
@@ -218,37 +224,75 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
 
     public function testIsExcludedPathReturnsTrueForExactMatch(): void
     {
-        $this->setProperty('excludePaths', ['excluded']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'fileadmin/excluded'],
+        ]);
         $this->setProperty('sourceRootIdentifier', '/fileadmin/');
         self::assertTrue($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/excluded/', 'excluded')]));
     }
 
     public function testIsExcludedPathReturnsTrueForSubfolderMatch(): void
     {
-        $this->setProperty('excludePaths', ['excluded']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'fileadmin/excluded'],
+        ]);
         $this->setProperty('sourceRootIdentifier', '/fileadmin/');
         self::assertTrue($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/excluded/nested/', 'nested')]));
     }
 
     public function testIsExcludedPathReturnsFalseForNonMatch(): void
     {
-        $this->setProperty('excludePaths', ['excluded']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'fileadmin/excluded'],
+        ]);
         $this->setProperty('sourceRootIdentifier', '/fileadmin/');
         self::assertFalse($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/included/', 'included')]));
     }
 
-    public function testIsExcludedPathSkipsEmptyNormalizedPaths(): void
+    public function testIsExcludedPathReturnsFalseForDifferentStorage(): void
     {
-        $this->setProperty('excludePaths', ['']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 2, 'path' => 'fileadmin/excluded'],
+        ]);
         $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertFalse($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/some/', 'some')]));
+        self::assertFalse($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/excluded/', 'excluded', 1)]));
     }
 
-    public function testIsExcludedPathHandlesPublicPrefixInConfig(): void
+    public function testIsExcludedPathUsesStorageRootRelativeFalPath(): void
     {
-        $this->setProperty('excludePaths', ['public/fileadmin/excluded']);
-        $this->setProperty('sourceRootIdentifier', '/fileadmin/');
-        self::assertTrue($this->callMethod('isExcludedPath', [$this->createFolderStub('/fileadmin/excluded/', 'excluded')]));
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'bilderpool'],
+        ]);
+        $this->setProperty('sourceRootIdentifier', '/');
+        self::assertTrue($this->callMethod('isExcludedPath', [$this->createFolderStub('/bilderpool/', 'bilderpool')]));
+    }
+
+    // -------------------------------------------------------
+    // confirmReferenceIndexUpdated()
+    // -------------------------------------------------------
+
+    public function testConfirmReferenceIndexUpdatedReturnsTrueWhenOptionIsSet(): void
+    {
+        $input = $this->createStub(InputInterface::class);
+        $input->method('hasOption')->willReturnMap([['refindex-updated', true]]);
+        $input->method('getOption')->willReturnMap([['refindex-updated', true]]);
+
+        self::assertTrue($this->callMethod('confirmReferenceIndexUpdated', [
+            $input,
+            $this->createStub(OutputInterface::class),
+        ]));
+    }
+
+    public function testConfirmReferenceIndexUpdatedReturnsFalseForNonInteractiveInputWithoutOption(): void
+    {
+        $input = $this->createStub(InputInterface::class);
+        $input->method('hasOption')->willReturnMap([['refindex-updated', false]]);
+        $input->method('isInteractive')->willReturn(false);
+
+        self::assertFalse($this->callMethod('confirmReferenceIndexUpdated', [
+            $input,
+            $this->createStub(OutputInterface::class),
+        ]));
     }
 
     // -------------------------------------------------------
@@ -368,11 +412,18 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
     {
         $extensionConfiguration = $this->createStub(ExtensionConfiguration::class);
         $extensionConfiguration->method('get')
-            ->willReturn(['ignoredFolders' => 'path1, path2, path3']);
+            ->willReturn(['ignoredFolders' => '1:path1, 1:/path2/, 2:path3']);
         GeneralUtility::addInstance(ExtensionConfiguration::class, $extensionConfiguration);
 
         $this->callMethod('loadConfiguration');
-        self::assertSame(['path1', 'path2', 'path3'], $this->getProperty('excludePaths'));
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'path1'],
+                ['storageUid' => 1, 'path' => 'path2'],
+                ['storageUid' => 2, 'path' => 'path3'],
+            ],
+            $this->getProperty('excludePaths')
+        );
     }
 
     public function testLoadConfigurationHandlesEmptyPaths(): void
@@ -383,6 +434,16 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
 
         $this->callMethod('loadConfiguration');
         self::assertSame([], $this->getProperty('excludePaths'));
+    }
+
+    public function testLoadConfigurationThrowsForInvalidIgnoredFolders(): void
+    {
+        $extensionConfiguration = $this->createStub(ExtensionConfiguration::class);
+        $extensionConfiguration->method('get')->willReturn(['ignoredFolders' => 'public/fileadmin/bilderpool']);
+        GeneralUtility::addInstance(ExtensionConfiguration::class, $extensionConfiguration);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->callMethod('loadConfiguration');
     }
 
     public function testLoadConfigurationHandlesException(): void
@@ -413,25 +474,57 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
     public function testExcludeTargetFolderAddsRelativeTargetPathWithinSource(): void
     {
         $this->setProperty('sourceRootIdentifier', '/source/');
-        $this->setProperty('excludePaths', ['existing']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'existing'],
+        ]);
 
         $targetFolder = $this->createFolderStub('/source/unreferenced/', 'unreferenced');
 
         $this->callMethod('excludeTargetFolder', [$targetFolder]);
 
-        self::assertSame(['existing', 'unreferenced'], $this->getProperty('excludePaths'));
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'existing'],
+                ['storageUid' => 1, 'path' => 'source/unreferenced'],
+            ],
+            $this->getProperty('excludePaths')
+        );
+    }
+
+    public function testExcludeTargetFolderAddsTargetPathWhenSourceIsStorageRoot(): void
+    {
+        $this->setProperty('sourceRootIdentifier', '/');
+        $this->setProperty('excludePaths', []);
+
+        $targetFolder = $this->createFolderStub('/unreferencedFiles/', 'unreferencedFiles');
+
+        $this->callMethod('excludeTargetFolder', [$targetFolder]);
+
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'unreferencedFiles'],
+            ],
+            $this->getProperty('excludePaths')
+        );
     }
 
     public function testExcludeTargetFolderDoesNothingOutsideSource(): void
     {
         $this->setProperty('sourceRootIdentifier', '/source/');
-        $this->setProperty('excludePaths', ['existing']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'existing'],
+        ]);
 
         $targetFolder = $this->createFolderStub('/target/', 'target');
 
         $this->callMethod('excludeTargetFolder', [$targetFolder]);
 
-        self::assertSame(['existing'], $this->getProperty('excludePaths'));
+        self::assertSame(
+            [
+                ['storageUid' => 1, 'path' => 'existing'],
+            ],
+            $this->getProperty('excludePaths')
+        );
     }
 
     // -------------------------------------------------------
@@ -648,12 +741,18 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
     public function testProcessSkipsExcludedPath(): void
     {
         $this->initProcessProperties($this->createRootTargetStub());
-        $this->setProperty('excludePaths', ['excluded']);
+        $this->setProperty('excludePaths', [
+            ['storageUid' => 1, 'path' => 'source/excluded'],
+        ]);
+
+        $storage = $this->createStub(ResourceStorage::class);
+        $storage->method('getUid')->willReturn(1);
 
         $folder = $this->createMock(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/excluded/');
         $folder->method('getName')->willReturn('excluded');
         $folder->method('getIdentifier')->willReturn('/source/excluded/');
+        $folder->method('getStorage')->willReturn($storage);
         $folder->expects(self::never())->method('getFiles');
 
         $this->callMethod('process', [$folder]);
@@ -1035,6 +1134,8 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
                 ['source', '1:/source/'],
                 ['target', '1:/target/'],
             ]);
+        $input->method('hasOption')->willReturnMap([['refindex-updated', true]]);
+        $input->method('getOption')->willReturnMap([['refindex-updated', true]]);
 
         $output = $this->createStub(OutputInterface::class);
 

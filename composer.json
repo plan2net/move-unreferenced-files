@@ -70,10 +70,10 @@
             "./vendor/bin/phpcbf --standard=./Build/php-codesniffer.xml"
         ],
         "php-cs-fixer": [
-            "PHP_CS_FIXER_IGNORE_ENV=1 ./vendor/bin/php-cs-fixer --config=./Build/php-cs-fixer.php fix --dry-run -v --diff"
+            "./vendor/bin/php-cs-fixer --config=./Build/php-cs-fixer.php fix --dry-run -v --diff"
         ],
         "php-cs-fixer:fix": [
-            "PHP_CS_FIXER_IGNORE_ENV=1 ./vendor/bin/php-cs-fixer --config=./Build/php-cs-fixer.php fix -v"
+            "./vendor/bin/php-cs-fixer --config=./Build/php-cs-fixer.php fix -v"
         ],
         "psalm": [
             "./vendor/bin/psalm --config=Build/psalm.xml"
