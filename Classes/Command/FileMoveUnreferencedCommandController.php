@@ -182,17 +182,6 @@ final class FileMoveUnreferencedCommandController extends Command
         }
 
         $subFolderName = substr($sourceFolder->getIdentifier(), $this->sourcePrefixLength);
-        if (isset($this->folderCache[$subFolderName])) {
-            $targetFolder = $this->folderCache[$subFolderName];
-        } elseif ($this->folderCache['/']->hasFolder($subFolderName)) {
-            $targetFolder = $this->folderCache['/']->getSubfolder(
-                $subFolderName
-            );
-            $this->folderCache[$subFolderName] = $targetFolder;
-        } else {
-            $targetFolder = $this->folderCache['/']->createFolder($subFolderName);
-            $this->folderCache[$subFolderName] = $targetFolder;
-        }
         $subFolders = $sourceFolder->getSubfolders();
         foreach ($subFolders as $subFolder) {
             $this->process($subFolder);
@@ -214,6 +203,7 @@ final class FileMoveUnreferencedCommandController extends Command
 
                 $originalFileName = $sourceFile->getName();
                 try {
+                    $targetFolder = $this->getTargetFolder($subFolderName);
                     $sourceFile->moveTo($targetFolder);
                     // Clean up corresponding .webp file after successful move
                     $this->cleanupWebpFile($sourceFolder, $originalFileName);
@@ -242,6 +232,25 @@ final class FileMoveUnreferencedCommandController extends Command
                 ));
             }
         }
+    }
+
+    protected function getTargetFolder(string $subFolderName): Folder
+    {
+        if (isset($this->folderCache[$subFolderName])) {
+            return $this->folderCache[$subFolderName];
+        }
+
+        if ($this->folderCache['/']->hasFolder($subFolderName)) {
+            $targetFolder = $this->folderCache['/']->getSubfolder(
+                $subFolderName
+            );
+        } else {
+            $targetFolder = $this->folderCache['/']->createFolder($subFolderName);
+        }
+
+        $this->folderCache[$subFolderName] = $targetFolder;
+
+        return $targetFolder;
     }
 
     /**

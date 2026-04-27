@@ -1016,11 +1016,11 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $this->callMethod('process', [$parentFolder]);
     }
 
-    public function testProcessUsesExistingTargetSubfolder(): void
+    public function testProcessDoesNotResolveTargetSubfolderWithoutFileToMove(): void
     {
         $rootTarget = $this->createMock(Folder::class);
-        $rootTarget->method('hasFolder')->willReturn(true);
-        $rootTarget->method('getSubfolder')->willReturn($this->createStub(Folder::class));
+        $rootTarget->expects(self::never())->method('hasFolder');
+        $rootTarget->expects(self::never())->method('getSubfolder');
         $rootTarget->expects(self::never())->method('createFolder');
         $this->initProcessProperties($rootTarget);
 
@@ -1036,21 +1036,61 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $this->callMethod('process', [$folder]);
     }
 
-    public function testProcessCreatesMissingTargetSubfolder(): void
+    public function testProcessUsesExistingTargetSubfolderForUnreferencedFile(): void
     {
+        $targetFolder = $this->createStub(Folder::class);
+
         $rootTarget = $this->createMock(Folder::class);
-        $rootTarget->method('hasFolder')->willReturn(false);
-        $rootTarget->expects(self::once())->method('createFolder')->with('/newdir/')->willReturn($this->createStub(Folder::class));
+        $rootTarget->method('hasFolder')->with('/files/')->willReturn(true);
+        $rootTarget->method('getSubfolder')->with('/files/')->willReturn($targetFolder);
+        $rootTarget->expects(self::never())->method('createFolder');
         $this->initProcessProperties($rootTarget);
+
+        $sourceFile = $this->createMock(File::class);
+        $sourceFile->method('getUid')->willReturn(42);
+        $sourceFile->method('getName')->willReturn('image.jpg');
+        $sourceFile->method('getIdentifier')->willReturn('/source/files/image.jpg');
+        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder);
+
+        $folder = $this->createStub(Folder::class);
+        $folder->method('getCombinedIdentifier')->willReturn('1:/source/files/');
+        $folder->method('getName')->willReturn('files');
+        $folder->method('getIdentifier')->willReturn('/source/files/');
+        $folder->method('getSubfolders')->willReturn([]);
+        $folder->method('getFiles')->willReturn([$sourceFile]);
+        $folder->method('getFileCount')->willReturn(0);
+        $folder->method('getStorage')->willReturn($this->createStub(ResourceStorage::class));
+
+        $this->registerHasReferencesStubs(0);
+
+        $this->callMethod('process', [$folder]);
+    }
+
+    public function testProcessCreatesMissingTargetSubfolderForUnreferencedFile(): void
+    {
+        $targetFolder = $this->createMock(Folder::class);
+
+        $rootTarget = $this->createMock(Folder::class);
+        $rootTarget->method('hasFolder')->with('/newdir/')->willReturn(false);
+        $rootTarget->expects(self::once())->method('createFolder')->with('/newdir/')->willReturn($targetFolder);
+        $this->initProcessProperties($rootTarget);
+
+        $sourceFile = $this->createMock(File::class);
+        $sourceFile->method('getUid')->willReturn(42);
+        $sourceFile->method('getName')->willReturn('image.jpg');
+        $sourceFile->method('getIdentifier')->willReturn('/source/newdir/image.jpg');
+        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder);
 
         $folder = $this->createStub(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/newdir/');
         $folder->method('getName')->willReturn('newdir');
         $folder->method('getIdentifier')->willReturn('/source/newdir/');
         $folder->method('getSubfolders')->willReturn([]);
-        $folder->method('getFiles')->willReturn([]);
+        $folder->method('getFiles')->willReturn([$sourceFile]);
         $folder->method('getFileCount')->willReturn(0);
         $folder->method('getStorage')->willReturn($this->createStub(ResourceStorage::class));
+
+        $this->registerHasReferencesStubs(0);
 
         $this->callMethod('process', [$folder]);
     }
