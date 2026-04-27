@@ -84,12 +84,7 @@ A stale `sys_refindex` produces false positives - always run `referenceindex:upd
 
 - `.webp` companion files are **deleted, not moved** after the original moves.
 - Empty source folders are deleted unless protected (as above).
-- Empty target subfolders may remain because the target tree mirrors every visited source folder, including ones that contributed no moves. Sweep them after a run if needed:
-  ```bash
-  find <path-to-storage>/<target>/ -type d -empty           # preview
-  find <path-to-storage>/<target>/ -type d -empty | wc -l   # amount
-  find <path-to-storage>/<target>/ -type d -empty -delete   # cleanup
-  ```
+- Target subfolders are created only when a file is actually moved into them — no empty mirror folders are left behind.
 - Safe to re-run. Subsequent runs only move files that became unreferenced since the previous run.
 - CLI-only - `schedulable: false`. Not exposed to the TYPO3 Scheduler so a stale `sys_refindex` cannot silently mass-move files.
 

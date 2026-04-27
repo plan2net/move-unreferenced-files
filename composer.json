@@ -3,7 +3,7 @@
     "description": "P2N Move Unreferenced Files",
     "license": "GPL-2.0-or-later",
     "type": "typo3-cms-extension",
-    "version": "2.0.1",
+    "version": "3.0.0",
     "keywords": [
         "TYPO3",
         "extension"
