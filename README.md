@@ -4,7 +4,7 @@ This TYPO3 extension moves unreferenced files from a source folder to a target f
 
 ## Requirements
 
-- TYPO3 v12.4 or v13.4
+- TYPO3 v12.4, v13.4 or v14.0
 - PHP 8.1+
 
 ## Installation
@@ -65,3 +65,41 @@ With source `1:/`, these entries skip `/bilderpool/`, `/form_definitions/`, and 
 - Cleans up corresponding `.webp` files.
 - Skips blacklisted files and folders.
 - Deletes empty folders.
+
+## What counts as "unreferenced"
+
+A file is unreferenced when `sys_refindex` has no rows pointing at it from any table other than `sys_file_metadata`. This includes FAL relations and soft references (RTE/typolink, `t3://file?uid=…`, TCA `softref` fields). 
+A stale `sys_refindex` produces false positives - always run `referenceindex:update` first.
+
+## What is never moved
+
+- Folders listed in `ignoredFolders` (see Configuration).
+- Direct subfolders of `BE/groupHomePath` and `BE/userHomePath` — kept even when empty. Nested subfolders may still be deleted.
+- `user_upload/` — protected by name.
+- Blacklisted folders: `_processed_`, `_temp_`, `_recycler_`, `_thumbs`.
+- Blacklisted files: `.htaccess`, `index.html`.
+- The target folder when it lives inside the source tree.
+
+## Behaviour notes
+
+- `.webp` companion files are **deleted, not moved** after the original moves.
+- Empty source folders are deleted unless protected (as above).
+- Empty target subfolders may remain because the target tree mirrors every visited source folder, including ones that contributed no moves. Sweep them after a run if needed:
+  ```bash
+  find <path-to-storage>/<target>/ -type d -empty           # preview
+  find <path-to-storage>/<target>/ -type d -empty | wc -l   # amount
+  find <path-to-storage>/<target>/ -type d -empty -delete   # cleanup
+  ```
+- Safe to re-run. Subsequent runs only move files that became unreferenced since the previous run.
+- CLI-only - `schedulable: false`. Not exposed to the TYPO3 Scheduler so a stale `sys_refindex` cannot silently mass-move files.
+
+## Development
+
+```bash
+composer install
+composer run test          # PHPUnit 13 — use --testdox / --debug instead of -v
+composer lint              # psalm + php-cs-fixer + phpcs (dry-run)
+composer lint:fix          # auto-fix style
+```
+
+CI matrix: TYPO3 ^12.4 / ^13.4 / ^14.0 against PHP 8.1–8.5 (see `Build/gitlab-ci.yml`).
