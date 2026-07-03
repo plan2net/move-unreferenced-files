@@ -10,9 +10,11 @@ $finder = PhpCsFixer\Finder::create()
     ->in(__DIR__ . '/../Classes/');
 
 $config = new PhpCsFixer\Config();
+if (method_exists($config, 'setUnsupportedPhpVersionAllowed')) {
+    $config->setUnsupportedPhpVersionAllowed(true);
+}
 
 return $config->setRiskyAllowed(true)
-    ->setUnsupportedPhpVersionAllowed(true)
     ->setRules([
         '@Symfony' => true,
         // changes from Symfony

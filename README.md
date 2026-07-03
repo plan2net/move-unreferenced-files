@@ -22,7 +22,7 @@ Run the command to move unreferenced files:
 Where:
 
 - `<source-folder>` and `<target-folder>` are FAL combined identifiers (e.g., `1:foldername`).
-- Source and target must be in the same FAL storage.
+- Source and target may be in different FAL storages.
 - The target folder is excluded automatically when it is inside the source tree.
 
 Before any files are moved, the command asks whether the TYPO3 reference index was updated. Run this first:
@@ -35,11 +35,11 @@ Example:
 
 `./vendor/bin/typo3 plan2net:file:moveUnreferenced 1:/testfolder-source/ 1:/testfolder-target/`
 
-When the source is the complete default fileadmin storage (`1:/`), use a target inside the same storage, for example:
+When the source is the complete default fileadmin storage (`1:/`), you can use a target inside the same storage, for example:
 
 `./vendor/bin/typo3 plan2net:file:moveUnreferenced 1:/ 1:/unreferencedFiles/`
 
-This moves files to `public/fileadmin/unreferencedFiles/` for the default local fileadmin storage.
+This moves files to `public/fileadmin/unreferencedFiles/` for the default local fileadmin storage. You can also use a target in another storage, for example a secured storage.
 
 ## Configuration
 

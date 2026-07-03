@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Plan2net\MoveUnreferencedFiles\Command;
 
 use Doctrine\DBAL\Exception;
+use Plan2net\MoveUnreferencedFiles\Service\FileMoveService;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Helper\QuestionHelper;
 use Symfony\Component\Console\Input\InputArgument;
@@ -137,13 +138,8 @@ final class FileMoveUnreferencedCommandController extends Command
 
             return null;
         }
-
         if ($sourceFolder->getStorage()->getUid() !== $targetFolder->getStorage()->getUid()) {
-            $this->output->writeln(sprintf(
-                'Source (storage %d) and target (storage %d) must be in the same storage.',
-                $sourceFolder->getStorage()->getUid(),
-                $targetFolder->getStorage()->getUid()
-            ));
+            $this->output->writeln('The source and target directories must be in the same storage.');
 
             return null;
         }
@@ -204,7 +200,7 @@ final class FileMoveUnreferencedCommandController extends Command
                 $originalFileName = $sourceFile->getName();
                 try {
                     $targetFolder = $this->getTargetFolder($subFolderName);
-                    $sourceFile->moveTo($targetFolder);
+                    $this->getFileMoveService()->moveFile($sourceFile, $targetFolder);
                     // Clean up corresponding .webp file after successful move
                     $this->cleanupWebpFile($sourceFolder, $originalFileName);
                 } catch (ExistingTargetFileNameException|IllegalFileExtensionException|InsufficientUserPermissionsException $e) {
@@ -240,14 +236,7 @@ final class FileMoveUnreferencedCommandController extends Command
             return $this->folderCache[$subFolderName];
         }
 
-        if ($this->folderCache['/']->hasFolder($subFolderName)) {
-            $targetFolder = $this->folderCache['/']->getSubfolder(
-                $subFolderName
-            );
-        } else {
-            $targetFolder = $this->folderCache['/']->createFolder($subFolderName);
-        }
-
+        $targetFolder = $this->getFileMoveService()->getOrCreateSubfolder($this->folderCache['/'], $subFolderName);
         $this->folderCache[$subFolderName] = $targetFolder;
 
         return $targetFolder;
@@ -527,5 +516,10 @@ final class FileMoveUnreferencedCommandController extends Command
                 $e->getMessage()
             ));
         }
+    }
+
+    protected function getFileMoveService(): FileMoveService
+    {
+        return GeneralUtility::makeInstance(FileMoveService::class);
     }
 }

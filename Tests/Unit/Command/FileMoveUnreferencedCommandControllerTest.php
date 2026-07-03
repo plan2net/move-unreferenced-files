@@ -766,7 +766,7 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $sourceFile->method('getUid')->willReturn(42);
         $sourceFile->method('getName')->willReturn('image.jpg');
         $sourceFile->method('getIdentifier')->willReturn('/source/files/image.jpg');
-        $sourceFile->expects(self::once())->method('moveTo');
+        $sourceFile->expects(self::once())->method('moveTo')->willReturn($sourceFile);
 
         $folder = $this->createStub(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/files/');
@@ -1041,8 +1041,8 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $targetFolder = $this->createStub(Folder::class);
 
         $rootTarget = $this->createMock(Folder::class);
-        $rootTarget->method('hasFolder')->with('/files/')->willReturn(true);
-        $rootTarget->method('getSubfolder')->with('/files/')->willReturn($targetFolder);
+        $rootTarget->method('hasFolder')->with('files')->willReturn(true);
+        $rootTarget->method('getSubfolder')->with('files')->willReturn($targetFolder);
         $rootTarget->expects(self::never())->method('createFolder');
         $this->initProcessProperties($rootTarget);
 
@@ -1050,7 +1050,7 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $sourceFile->method('getUid')->willReturn(42);
         $sourceFile->method('getName')->willReturn('image.jpg');
         $sourceFile->method('getIdentifier')->willReturn('/source/files/image.jpg');
-        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder);
+        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder)->willReturn($sourceFile);
 
         $folder = $this->createStub(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/files/');
@@ -1071,15 +1071,15 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $targetFolder = $this->createMock(Folder::class);
 
         $rootTarget = $this->createMock(Folder::class);
-        $rootTarget->method('hasFolder')->with('/newdir/')->willReturn(false);
-        $rootTarget->expects(self::once())->method('createFolder')->with('/newdir/')->willReturn($targetFolder);
+        $rootTarget->method('hasFolder')->with('newdir')->willReturn(false);
+        $rootTarget->expects(self::once())->method('createFolder')->with('newdir')->willReturn($targetFolder);
         $this->initProcessProperties($rootTarget);
 
         $sourceFile = $this->createMock(File::class);
         $sourceFile->method('getUid')->willReturn(42);
         $sourceFile->method('getName')->willReturn('image.jpg');
         $sourceFile->method('getIdentifier')->willReturn('/source/newdir/image.jpg');
-        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder);
+        $sourceFile->expects(self::once())->method('moveTo')->with($targetFolder)->willReturn($sourceFile);
 
         $folder = $this->createStub(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/newdir/');
@@ -1111,6 +1111,7 @@ class FileMoveUnreferencedCommandControllerTest extends TestCase
         $sourceFile->method('getUid')->willReturn(99);
         $sourceFile->method('getName')->willReturn('photo.png');
         $sourceFile->method('getIdentifier')->willReturn('/source/files/photo.png');
+        $sourceFile->method('moveTo')->willReturn($sourceFile);
 
         $folder = $this->createStub(Folder::class);
         $folder->method('getCombinedIdentifier')->willReturn('1:/source/files/');

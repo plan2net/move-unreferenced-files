@@ -4,6 +4,9 @@ services:
     autoconfigure: true
     public: false
 
+  Plan2net\MoveUnreferencedFiles\:
+    resource: '../Classes/*'
+
   Plan2net\MoveUnreferencedFiles\Command\FileMoveUnreferencedCommandController:
     tags:
       - name: 'console.command'
