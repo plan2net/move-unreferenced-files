@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.1.0 — 2026-07-08
+
+### Added
+
+- Reusable `FileMoveService` for project-specific commands that need shared folder creation, mirrored target-folder resolution, file moving with rename-on-conflict behavior, and empty folder cleanup.
+
+### Changed
+
+- The `plan2net:file:moveUnreferenced` command now uses the shared file move service for target subfolder creation and file moves.
+- Removed `roave/security-advisories` from development requirements and configured Composer audit not to block insecure packages.
+  - This allows the use of packages that are known to be insecure but are required for older non eLTS versions of TYPO3.
+
 ## 3.0.0 — 2026-04-27
 
 ### Breaking
