@@ -97,4 +97,4 @@ composer lint              # psalm + php-cs-fixer + phpcs (dry-run)
 composer lint:fix          # auto-fix style
 ```
 
-CI matrix: TYPO3 ^12.4 / ^13.4 / ^14.0 against PHP 8.2–8.5 (see `Build/gitlab-ci.yml`).
+CI matrix: TYPO3 ^12.4 / ^13.4 / ^14.0 against PHP 8.2–8.5 (see `.github/workflows/tests.yml`).
