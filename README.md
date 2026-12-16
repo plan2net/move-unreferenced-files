@@ -1,4 +1,4 @@
-# Move Unreferenced Files (p2n_move-unreferenced-files)
+# Move Unreferenced Files
 
 This TYPO3 extension moves unreferenced files from a source folder to a target folder, helping to keep your file storage clean.
 
@@ -45,7 +45,7 @@ This moves files to `public/fileadmin/unreferencedFiles/` for the default local 
 
 ### Ignored folders
 
-The extension configuration field `ignoredFolders` contains a comma-separated list of FAL folder identifiers that are skipped completely.
+The extension configuration (extension key `move-unreferenced-files`) field `ignoredFolders` contains a comma-separated list of FAL folder identifiers that are skipped completely.
 The storage UID is required, so ignores are explicit and do not accidentally apply to another storage with the same folder name.
 
 Use TYPO3's canonical folder identifier form:

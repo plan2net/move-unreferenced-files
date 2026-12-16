@@ -1,9 +1,9 @@
 {
     "name": "plan2net/move-unreferenced-files",
-    "description": "P2N Move Unreferenced Files",
+    "description": "Moves unreferenced files from a source folder to a target folder",
     "license": "GPL-2.0-or-later",
     "type": "typo3-cms-extension",
-    "version": "3.1.0",
+    "version": "4.0.0",
     "keywords": [
         "TYPO3",
         "extension"
@@ -48,7 +48,7 @@
             "indent-style": "space"
         },
         "typo3/cms": {
-            "extension-key": "p2n_move-unreferenced-files"
+            "extension-key": "move-unreferenced-files"
         }
     },
     "scripts": {

@@ -1,5 +1,5 @@
 <?xml version="1.0"?>
-<ruleset name="p2n_require_alt_text">
+<ruleset name="move_unreferenced_files">
     <description>Additions to PSR12/Symfony not covered by Psalm and PHP Coding Standards Fixer</description>
 
     <arg name="extensions" value="php"/>

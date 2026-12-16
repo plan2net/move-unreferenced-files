@@ -1,10 +1,16 @@
 # Changelog
 
-## Unreleased
+## 4.0.0 — 2026-12-16
 
 ### Breaking
 
 - Dropped support for PHP 8.1 (end of life). The minimum supported PHP version is now 8.2.
+- The extension key was renamed from `p2n_move-unreferenced-files` to `move-unreferenced-files`. Move your extension configuration (e.g. `ignoredFolders`) to the new key, there is no fallback.
+
+### Changed
+
+- Continuous integration moved from GitLab CI to GitHub Actions.
+- Removed the internal "P2N" prefix from the package description.
 
 ## 3.1.0 — 2026-07-08
 

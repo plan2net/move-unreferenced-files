@@ -29,7 +29,7 @@ use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 final class FileMoveUnreferencedCommandController extends Command
 {
-    protected const EXTENSION_KEY = 'p2n_move-unreferenced-files';
+    protected const EXTENSION_KEY = 'move-unreferenced-files';
 
     protected const BLACK_LIST_DIRECTORIES = [
         '_processed_',
