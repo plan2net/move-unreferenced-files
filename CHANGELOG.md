@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Breaking
+
+- Dropped support for PHP 8.1 (end of life). The minimum supported PHP version is now 8.2.
+
 ## 3.1.0 — 2026-07-08
 
 ### Added
